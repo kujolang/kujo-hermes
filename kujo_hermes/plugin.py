@@ -20,7 +20,7 @@ def register(ctx):
     from agent.secret_scope import get_secret
     values={k:ctx.get_config(k,v.default if v.default is not None else None) for k,v in Config.__dataclass_fields__.items()}
     service=Service(Config.parse(values),plugin_data_dir('kujo-hermes'),get_secret=get_secret)
-    from .approval import ApprovalGate
+    from .approval import ApprovalGate, approval_context
     gate=ApprovalGate(service)
     service.approve=gate.consume
     ctx.register_hook('pre_tool_call',gate.pre_tool)
@@ -33,7 +33,8 @@ def register(ctx):
                 Draft202012Validator(_params).validate(args)
                 if _operation.__name__=='receipts' and 'receipt_id' not in args and args.get('limit',20)>50:
                     raise ValueError('Receipt listing limit cannot exceed 50')
-                return json.dumps(_operation(**args),ensure_ascii=False)
+                options = {'host_context': approval_context(kwargs)} if _operation.__name__ == 'execute' else {}
+                return json.dumps(_operation(**args, **options),ensure_ascii=False)
             except Exception as error:
                 return json.dumps({'ok':False,'error':{'type':type(error).__name__,'message':redact(str(error))[:8192]}})
         ctx.register_tool(name=name,toolset='kujo',schema={'name':name,'description':description,'parameters':params},handler=handler)

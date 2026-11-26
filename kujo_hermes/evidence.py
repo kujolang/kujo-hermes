@@ -1,6 +1,8 @@
 """Bounded artifact references; canonical files are never rewritten."""
 import hashlib
+import os
 from pathlib import Path
+from .files import open_regular
 
 DEFAULTS={'scout':'.kujo/scout','scent':'.kujo/scent','eval':'.kujo/eval','dispatch_run':'.kujo/dispatch',
  'runledger_start':'.runledger','runledger_finish':'.runledger','casefile':'.casefile/cases',
@@ -25,15 +27,27 @@ def artifact_inventory(workspace,data,operation,max_files=128,max_bytes=10_000_0
         seen.add(resolved)
         if p.is_dir():
             # Bound directory enumeration independently of file size.
-            import os
             with os.scandir(p) as entries:
                 for entry in entries:
                     if len(stack)+examined>4096: truncated=True; break
                     stack.append(Path(entry.path))
         elif p.is_file():
-            size=p.stat().st_size
-            if total+size>max_bytes: truncated=True; continue
-            with p.open('rb') as f: raw=f.read(min(size+1,max_bytes-total+1))
-            if len(raw)!=size: truncated=True; continue
-            total+=size; records.append({'path':str(resolved.relative_to(root)),'bytes':size,'sha256':hashlib.sha256(raw).hexdigest()})
+            with open_regular(p) as (file, info):
+                size = info.st_size
+                if total + size > max_bytes:
+                    truncated = True
+                    continue
+                hash_value = hashlib.sha256()
+                remaining = size
+                while remaining:
+                    chunk = file.read(min(remaining, 65536))
+                    if not chunk:
+                        break
+                    hash_value.update(chunk)
+                    remaining -= len(chunk)
+                if remaining or file.read(1):
+                    truncated = True
+                    continue
+            total += size
+            records.append({'path': str(resolved.relative_to(root)), 'bytes': size, 'sha256': hash_value.hexdigest()})
     return {'files':sorted(records,key=lambda x:x['path']),'truncated':truncated,'bytes_hashed':total}

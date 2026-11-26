@@ -53,8 +53,8 @@ def main():
     set_approval_callback(approve)
     manager = get_plugin_manager()
     def call(name, data):
-        blocked = resolve_pre_tool_block(name, data, session_id='checkout-reproduction')
-        result = {'ok': False, 'blocked': blocked} if blocked else registry.dispatch(name, data)
+        blocked = resolve_pre_tool_block(name, data, session_id='checkout-reproduction',task_id="kujo-engineering-fixture")
+        result = {'ok': False, 'blocked': blocked} if blocked else registry.dispatch(name,data,session_id='checkout-reproduction',task_id="kujo-engineering-fixture")
         if isinstance(result, str): result = json.loads(result)
         calls.append({'tool': name, 'input': data, 'result': result})
         return result

@@ -6,6 +6,7 @@ from jsonschema import Draft202012Validator
 from .vendor.ability import ability_definition_digest_v2
 
 from .resources import ROOT
+from .files import open_regular
 MAX_INPUT_BYTES = 65536
 
 def validate_input_size(value):
@@ -13,7 +14,9 @@ def validate_input_size(value):
         raise ValueError('Ability input exceeds 64 KiB')
 
 def read_json(path):
-    with open(path, 'rb') as f: raw = f.read(2_097_153)
+    with open_regular(path) as (file, info):
+        if info.st_size > 2_097_152: raise ValueError('Catalog exceeds 2 MiB')
+        raw = file.read(2_097_153)
     if len(raw) > 2_097_152: raise ValueError('Catalog exceeds 2 MiB')
     return json.loads(raw)
 

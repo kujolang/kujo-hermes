@@ -1,6 +1,7 @@
 """Approval, lifecycle and evidence boundary for the native Hermes tools."""
 import copy
 import hashlib
+import heapq
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ from .catalog import Catalog, validate_input_size
 from .commands import plan, ENTRYPOINTS
 from .process import run
 from .network import watchdog
+from .files import open_regular
 
 # Independent of current subprocess settings; JSON escaping can expand output sixfold.
 MAX_RECEIPT_BYTES = 32 * 1024 * 1024
@@ -110,9 +112,11 @@ class Service:
         for name in self.config.secrets:
             value=self.get_secret(name)
             if value: env[name]=value
+        env.pop('KUJO_MODULE_PATH', None)
+        env['KUJO_ISOLATED_IMPORTS'] = '1'
         return env
 
-    def execute(self,ability,input,workspace,background=False):
+    def execute(self,ability,input,workspace,background=False,*,host_context=None):
         validate_input_size(input)
         invocation=str(uuid.uuid4()); start=int(time.time()*1000)
         item=None; record={'schema':'kujo.hermes.receipt/v1','receipt_id':invocation,'invocation_id':invocation,
@@ -136,7 +140,8 @@ class Service:
                 reason=json.dumps({'ability':ability,'workspace':str(root),'effects':item['definition']['effects'],
                     'command':argv,'request_digest':record['request_digest']},ensure_ascii=False)
                 # Unique invocation grain prevents session/always grants applying to another request.
-                decision=self.approve('kujo_execute',reason,rule_key='kujo:'+invocation+':'+record['request_digest'])
+                decision=self.approve('kujo_execute',reason,rule_key='kujo:'+invocation+':'+record['request_digest'],
+                                      **({'host_context':host_context} if host_context is not None else {}))
                 if not isinstance(decision,dict) or decision.get('approved') is not True:
                     raise PermissionError('Hermes approval denied or unavailable')
                 record['approval'].update({'approved':True,'id':invocation})
@@ -195,7 +200,7 @@ class Service:
         except Exception as error:
             record.update({'status':'failed','error':{'type':type(error).__name__,'message':str(error)[:8192]}})
         try:
-            return self.finish(redact(record,secrets))
+            return self.finish(record,secrets)
         except Exception as error:
             record['status']='failed'
             failure={'ok':False,'status':'failed','invocation_id':record['invocation_id'],
@@ -212,10 +217,10 @@ class Service:
                     job['status']=record['status']
                     job['done'].set()
 
-    def finish(self,record):
+    def finish(self,record,secrets=()):
         record['completed_at_ms']=int(time.time()*1000)
         record['duration_ms']=record['completed_at_ms']-record['started_at_ms']
-        record=redact(record); record['receipt_digest']=digest(record)
+        record=redact(record,secrets); record['receipt_digest']=digest(record)
         raw=encoded(record)
         if len(raw)>MAX_RECEIPT_BYTES: raise ValueError('Receipt exceeds 32 MiB storage limit')
         folder=self.directory(); path=folder/(record['receipt_id']+'.json')
@@ -228,8 +233,9 @@ class Service:
             'receipt_digest':record['receipt_digest'],'ability_id':record['ability_id'],'error':record.get('error')}
         payload=record.get('result')
         if payload is not None:
-            if len(encoded(payload))<=12000: result['result']=payload
-            else: result['result']={'omitted':True,'bytes':len(encoded(payload)),'hint':'Retrieve receipt with offset/limit; evidence remains on disk'}
+            payload_bytes = len(encoded(payload))
+            if payload_bytes<=12000: result['result']=payload
+            else: result['result']={'omitted':True,'bytes':payload_bytes,'hint':'Retrieve receipt with offset/limit; evidence remains on disk'}
         return result
 
     def receipts(self,receipt_id=None,limit=None,offset=0):
@@ -239,15 +245,27 @@ class Service:
             if not re.fullmatch(r'[a-f0-9-]{36}',receipt_id): raise ValueError('Invalid receipt ID')
             path=folder/(receipt_id+'.json')
             if path.is_symlink(): raise PermissionError('Receipt symlink forbidden')
-            with open(path,'rb') as f: raw=f.read(MAX_RECEIPT_BYTES+1)
+            with open_regular(path) as (file, info):
+                if info.st_size > MAX_RECEIPT_BYTES: raise ValueError('Receipt exceeds 32 MiB storage limit')
+                raw = file.read(MAX_RECEIPT_BYTES + 1)
             if len(raw)>MAX_RECEIPT_BYTES: raise ValueError('Receipt exceeds 32 MiB storage limit')
             value=json.loads(raw); checksum=value.pop('receipt_digest')
             if digest(value)!=checksum: raise ValueError('Receipt integrity verification failed')
             value['receipt_digest']=checksum
             text=json.dumps(value,ensure_ascii=False)
             return {'receipt_id':receipt_id,'verified':True,'total_chars':len(text),'offset':offset,'text':text[offset:offset+limit],'next_offset':offset+limit if offset+limit<len(text) else None}
-        paths=sorted(folder.glob('*.json'),key=lambda p:p.stat().st_mtime,reverse=True)[:limit]
-        return {'receipts':[p.stem for p in paths]}
+        def receipt_entries(entries):
+            for entry in entries:
+                if not entry.name.endswith('.json') or not entry.is_file(follow_symlinks=False):
+                    continue
+                try:
+                    yield entry.stat(follow_symlinks=False).st_mtime_ns, entry.name[:-5]
+                except FileNotFoundError:
+                    continue
+
+        with os.scandir(folder) as entries:
+            recent = heapq.nlargest(limit, receipt_entries(entries))
+        return {'receipts':[name for _, name in recent]}
 
     def status(self,invocation_id,cancel=False):
         with self.lock:

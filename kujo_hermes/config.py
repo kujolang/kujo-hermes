@@ -36,7 +36,7 @@ class Config:
             if not Path(p).is_absolute(): raise ValueError('Configuration paths must be absolute')
         if result.ecosystem_root and not Path(result.ecosystem_root).is_absolute(): raise ValueError('ecosystem_root must be absolute')
         if any(not x.isidentifier() or not x.isupper() for x in result.secrets): raise ValueError('Invalid secret variable name')
-        forbidden={'PATH','HOME','TMPDIR','KUJO','KUJO_BIN','MUZZLE_ROOT','BASH_ENV','ENV','PYTHONPATH','PYTHONHOME','NODE_OPTIONS','LD_PRELOAD','LD_LIBRARY_PATH','DYLD_INSERT_LIBRARIES','DYLD_LIBRARY_PATH'}
+        forbidden={'PATH','HOME','TMPDIR','KUJO','KUJO_BIN','KUJO_MODULE_PATH','KUJO_ISOLATED_IMPORTS','KUJO_SCRIPT_ARGS','KUJO_SCRIPT_ARGS_JSON','MUZZLE_ROOT','BASH_ENV','ENV','PYTHONPATH','PYTHONHOME','NODE_OPTIONS','LD_PRELOAD','LD_LIBRARY_PATH','DYLD_INSERT_LIBRARIES','DYLD_LIBRARY_PATH'}
         if forbidden.intersection(result.secrets): raise ValueError('Secrets cannot override execution controls')
         return result
 

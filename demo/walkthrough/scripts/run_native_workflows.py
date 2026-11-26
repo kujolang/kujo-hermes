@@ -15,9 +15,9 @@ token=set_hermes_interactive_context(True);manager=get_plugin_manager();manager.
 records=[]
 def call(label,name,args):
  print('\n'+label+' — '+name,flush=True)
- blocked=resolve_pre_tool_block(name,args,session_id='kujo-hermes-video-v5')
+ blocked=resolve_pre_tool_block(name,args,session_id='kujo-hermes-video-v5',task_id="kujo-engineering-fixture")
  if blocked: raise RuntimeError(blocked)
- result=registry.dispatch(name,args)
+ result=registry.dispatch(name,args,session_id='kujo-hermes-video-v5',task_id="kujo-engineering-fixture")
  if isinstance(result,str):result=json.loads(result)
  record={'label':label,'tool':name,'arguments':args,'result':result,'capture_mode':'operator-driven actual Hermes native registry; no model simulation','captured_at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime())}
  (out/(label+'.json')).write_text(json.dumps(record,indent=2)+'\n');records.append(record)

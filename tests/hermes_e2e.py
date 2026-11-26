@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory(prefix='kujo-hermes-host-e2e-') as temp:
  shutil.copytree(root/'agent',workspace/'agent'); shutil.copy(source/'spec/examples/basic.spec.yml',workspace/'task.spec.yml')
  (workspace/'eval.json').write_text(json.dumps({'name':'hermes-e2e','tests':[{'name':'README exists','check':'file_exists','params':{'path':'README.md'}}]}))
  (workspace/'loop.yml').write_text('objective: "Hermes real workflow"\nmax_iterations: 1\neval_gates:\n  - id: readme\n    command: "test -f README.md"\n    required: true\ncommit:\n  enabled: false\n')
- (home/'plugins').mkdir(); shutil.copytree(root,home/'plugins/kujo-hermes',ignore=shutil.ignore_patterns('.git','__pycache__','.venv','.local','evidence'))
+ (home/'plugins').mkdir(); shutil.copytree(root,home/'plugins/kujo-hermes',ignore=shutil.ignore_patterns('.git','__pycache__','.venv','.local','evidence','demo','build','dist','*.egg-info'))
  settings={'ecosystem_root':str(source),'kujo_bin':str(binary),'trusted_workspaces':[str(workspace)],'profile':'full','timeout_seconds':30}
  # JSON is a YAML subset. No dependency on the plugin's config parser.
  (home/'config.yaml').write_text(json.dumps({'plugins':{'enabled':['kujo-hermes'],'isolation':args.isolation,'entries':{'kujo-hermes':{'settings':settings}}},'approvals':{'mode':'manual','timeout':10}}))
@@ -33,10 +33,10 @@ with tempfile.TemporaryDirectory(prefix='kujo-hermes-host-e2e-') as temp:
   if args.interactive and name=='kujo_execute' and data.get('ability') in ('kujo.scout.repository.inspect','kujo.eval.suite.run','kujo.workflows.loop.run'):
    decision=input('Approval decision for '+data['ability']+' (once/deny): ').strip()
   (home/'decision').write_text(decision)
-  blocked=resolve_pre_tool_block(name,data,session_id='hermes-real-test')
+  blocked=resolve_pre_tool_block(name,data,session_id='hermes-real-test',task_id="kujo-engineering-fixture")
   if blocked: result={'ok':False,'blocked':blocked}
   else:
-   result=registry.dispatch(name,data)
+   result=registry.dispatch(name,data,session_id='hermes-real-test',task_id="kujo-engineering-fixture")
    if isinstance(result,str): result=json.loads(result)
   results.append({'tool':name,'args':data,'result':result}); return result
  discovered=call('kujo_discover',{'limit':100}); assert discovered['total']==51,discovered

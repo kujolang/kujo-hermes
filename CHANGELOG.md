@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Bind native approvals to the originating Hermes session and task and expire grants five minutes after preflight.
+- Isolate Kujo imports from the invocation workspace and bound local catalog, receipt and artifact reads to regular files.
+- Pin CI actions and verify Hermes source revisions before compatibility tests.
+
 ## 0.1.0
 
 - Six native Hermes tools for discovery, inspection, execution, status, receipts and diagnostics.

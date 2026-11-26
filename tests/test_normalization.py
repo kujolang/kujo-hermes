@@ -60,12 +60,12 @@ class NormalizationTests(unittest.TestCase):
         self.assertNotIn('sensitive', result['message'])
 
     def test_grants_and_pending_share_capacity(self):
-        for _ in range(100):
-            directive = self.gate.pre_tool('kujo_execute', self.args)
+        for index in range(100):
+            directive = self.gate.pre_tool('kujo_execute', self.args, session_id='session', task_id=str(index))
             self.assertEqual(directive['action'], 'approve')
             self.gate.response(pattern_key='plugin_rule:'+directive['rule_key'], choice='once')
-        blocked = self.gate.pre_tool('kujo_execute', self.args)
+        blocked = self.gate.pre_tool('kujo_execute', self.args, session_id='session', task_id='new')
         self.assertEqual(blocked['action'], 'block')
         self.assertEqual(len(self.gate.grants), 100)
-        self.assertTrue(self.gate.consume('', directive['message'])['approved'])
-        self.assertEqual(self.gate.pre_tool('kujo_execute', self.args)['action'], 'approve')
+        self.assertTrue(self.gate.consume('', directive['message'], host_context=('session','99'))['approved'])
+        self.assertEqual(self.gate.pre_tool('kujo_execute', self.args, session_id='session', task_id='new')['action'], 'approve')

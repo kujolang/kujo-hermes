@@ -1,7 +1,9 @@
 """Behavioral regressions for the November 2026 hardening pass."""
 import copy
+import hashlib
 import http.server
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -72,6 +74,27 @@ class HardeningTests(unittest.TestCase):
             result = artifact_inventory(self.root, data, 'scout')
             self.assertEqual([x['path'] for x in result['files']], ['nested/.kujo/scout/report.json'])
             self.assertEqual(result['bytes_hashed'], 6)
+
+    def test_artifact_digest_and_shared_budget(self):
+        content = bytes(range(256)) * 500
+        (self.root/'artifact').write_bytes(content)
+        data = {'output_file': 'artifact'}
+        result = artifact_inventory(self.root, data, 'custom', max_bytes=len(content))
+        self.assertEqual(result, {'files': [{'path': 'artifact', 'bytes': len(content),
+                                            'sha256': hashlib.sha256(content).hexdigest()}],
+                                  'truncated': False, 'bytes_hashed': len(content)})
+        result = artifact_inventory(self.root, data, 'custom', max_bytes=len(content)-1)
+        self.assertEqual(result, {'files': [], 'truncated': True, 'bytes_hashed': 0})
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'requires POSIX FIFOs')
+    def test_receipt_reads_and_listing_require_regular_files(self):
+        folder = self.service.directory()
+        receipt_id = '00000000-0000-0000-0000-000000000000'
+        os.mkfifo(folder/(receipt_id+'.json'))
+        (folder/'link.json').symlink_to(folder/(receipt_id+'.json'))
+        self.assertEqual(self.service.receipts()['receipts'], [])
+        with self.assertRaisesRegex(ValueError, 'regular file'):
+            self.service.receipts(receipt_id)
 
     def test_doctor_rejects_failed_version_command(self):
         binary = self.root/'kujo'
