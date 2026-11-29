@@ -1,12 +1,16 @@
 """Optional loopback Watchdog transport; no automatic telemetry."""
 import json
-import urllib.request
+from http.client import HTTPConnection, HTTPException
 from urllib.parse import urlsplit
 import uuid
 import datetime
 import hashlib
+import socket
+import threading
+import time
 
 DEFAULT_WATCHDOG_URL = 'http://127.0.0.1:7700'
+WATCHDOG_TIMEOUT_SECONDS = 5
 
 def loopback_url(value):
     p=urlsplit(value)
@@ -16,8 +20,48 @@ def loopback_url(value):
     port = p.port
     return f'http://{host}' + (f':{port}' if port not in (None, 80) else '')
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self,*args,**kwargs): raise ValueError('Redirects forbidden')
+def read_response(base, path, body, headers):
+    deadline = time.monotonic() + WATCHDOG_TIMEOUT_SECONDS
+    origin = urlsplit(base)
+    connection = HTTPConnection(origin.hostname, origin.port, timeout=WATCHDOG_TIMEOUT_SECONDS)
+    timer = None
+    expired = threading.Event()
+    try:
+        connection.connect()
+        sock = connection.sock
+        def expire():
+            expired.set()
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Watchdog request timed out')
+        timer = threading.Timer(remaining, expire)
+        timer.daemon = True
+        timer.start()
+        connection.request('POST' if body is not None else 'GET', path, body=body, headers=headers)
+        with connection.getresponse() as response:
+            if 300 <= response.status < 400:
+                raise ValueError('Watchdog redirects are forbidden')
+            if response.status >= 400:
+                raise ValueError(f'Watchdog returned HTTP {response.status}')
+            raw = response.read(65537)
+            if expired.is_set() or time.monotonic() >= deadline:
+                raise TimeoutError('Watchdog request timed out')
+            if len(raw) > 65536:
+                raise ValueError('Watchdog response exceeds limit')
+            return {'status': response.status, 'body': json.loads(raw)}
+    except (OSError, HTTPException) as error:
+        if expired.is_set() or isinstance(error, TimeoutError):
+            raise TimeoutError('Watchdog request timed out') from error
+        raise
+    finally:
+        if timer:
+            timer.cancel()
+        connection.close()
 
 def watchdog(data,record=False,token='',*,credential_url=DEFAULT_WATCHDOG_URL):
     base=loopback_url(data.get('url', credential_url)); body=None
@@ -31,9 +75,6 @@ def watchdog(data,record=False,token='',*,credential_url=DEFAULT_WATCHDOG_URL):
             'observed_at':now,'kind':'internal','name':data['name'],'status':data.get('status','ok'),
             'source':{'application.name':'kujo-hermes','harness.name':'hermes'},'references':[], 'attributes':{},'content':[],
             'privacy':{'content_mode':'off','policy_version':'watchdog.privacy.v1','transformations':['metadata_only']}}]}
-    req=urllib.request.Request(base+('/telemetry/v2/batches' if record else '/healthz'),data=json.dumps(body).encode() if body else None,
-        headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+token} if token else {})})
-    with urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect).open(req,timeout=5) as response:
-        raw=response.read(65537)
-        if len(raw)>65536: raise ValueError('Watchdog response exceeds limit')
-        return {'status':response.status,'body':json.loads(raw)}
+    return read_response(base, '/telemetry/v2/batches' if record else '/healthz',
+        json.dumps(body).encode() if body else None,
+        {'Content-Type':'application/json',**({'Authorization':'Bearer '+token} if token else {})})

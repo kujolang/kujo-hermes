@@ -122,8 +122,7 @@ class HardeningTests(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            with patch('urllib.request.getproxies', return_value={'http': 'http://127.0.0.1:1'}), \
-                 patch('urllib.request.proxy_bypass', return_value=False):
+            with patch.dict(os.environ, {'http_proxy': 'http://127.0.0.1:1', 'no_proxy': ''}):
                 endpoint = 'http://127.0.0.1:'+str(server.server_port)
                 result = watchdog({'url': endpoint})
                 self.assertTrue(result['body']['ok'])
@@ -139,6 +138,35 @@ class HardeningTests(unittest.TestCase):
                 self.assertIn('operator-configured origin', denied['error']['message'])
                 self.assertEqual(requests, [None, 'Bearer fixture'])
         finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    def test_watchdog_deadline_includes_the_response_body(self):
+        headers_sent = threading.Event()
+        release = threading.Event()
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('Content-Length', '11')
+                self.end_headers()
+                headers_sent.set()
+                release.wait(2)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with patch('kujo_hermes.network.WATCHDOG_TIMEOUT_SECONDS', 0.25):
+                with self.assertRaisesRegex(TimeoutError, 'Watchdog request timed out'):
+                    watchdog({'url': f'http://127.0.0.1:{server.server_port}'})
+            self.assertTrue(headers_sent.is_set())
+        finally:
+            release.set()
             server.shutdown()
             server.server_close()
             thread.join()

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Apply the Watchdog deadline to the full local request and response.
+
 - Bind authenticated Watchdog calls to the operator’s loopback origin and keep its token out of Kujo subprocesses.
 
 - Bind native approvals to the originating Hermes session and task and expire grants five minutes after preflight.
