@@ -4,7 +4,7 @@ import threading
 import time
 import uuid
 from .commands import plan
-from .service import digest, redact
+from .service import execution_digest, redact
 
 APPROVAL_SECONDS = 300
 MAX_APPROVALS = 100
@@ -36,15 +36,15 @@ class ApprovalGate:
             return None
         try:
             item = self.service.catalog.get(args['ability'])
-            data = self.service.catalog.inputs(item, args['input'])
+            data = self.service.normalize_input(item, args['input'])
             root = self.service.config.workspace(args['workspace'])
-            argv, _, _ = plan(item, data, root, self.service.config)
+            argv, cwd, environment = plan(item, data, root, self.service.config)
             if not self.service.privileged(item):
                 return None
             context = approval_context(kwargs)
             if context is None:
                 raise PermissionError('Hermes session identity unavailable for human approval')
-            request = digest({'ability': item['digest'], 'input': data, 'workspace': str(root), 'argv': argv})
+            request = execution_digest(item, data, root, argv, cwd, environment)
             scope = (context, request)
             key = 'kujo:' + str(uuid.uuid4()) + ':' + request
             with self.lock:
@@ -57,7 +57,7 @@ class ApprovalGate:
                 self.pending['plugin_rule:' + key] = (scope, now)
             return {'action': 'approve', 'rule_key': key, 'message': json.dumps({
                 'ability': args['ability'], 'workspace': str(root), 'effects': item['definition']['effects'],
-                'command': argv, 'request_digest': request,
+                'command': argv, 'cwd': str(cwd), 'request_digest': request,
             })}
         except Exception as error:
             return {'action': 'block', 'message': ('Kujo preflight: ' + redact(str(error)))[:8192]}

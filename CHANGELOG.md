@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Share operator defaults between approval and execution, bind approvals to the planned working directory and adapter environment, and pass Muzzle workflow arguments as literal data.
+
 - Apply the Watchdog deadline to the full local request and response.
 
 - Bind authenticated Watchdog calls to the operator’s loopback origin and keep its token out of Kujo subprocesses.

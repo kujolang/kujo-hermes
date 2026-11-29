@@ -38,6 +38,12 @@ def check_output_depth(value):
 def encoded(value): return json.dumps(value,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()
 def digest(value): return hashlib.sha256(encoded(value)).hexdigest()
 
+def execution_digest(item, data, workspace, argv, cwd, environment):
+    return digest({
+        'ability': item['digest'], 'input': data, 'workspace': str(workspace),
+        'argv': argv, 'cwd': str(cwd), 'environment': environment,
+    })
+
 def redact(value, secrets=()):
     if isinstance(value,dict):
         result = {}
@@ -105,6 +111,12 @@ class Service:
         # Extension declarations never establish read-only authority.
         return bool(item.get('extension')) or any(e['kind']!='read' for e in item['definition']['effects'])
 
+    def normalize_input(self, item, supplied):
+        data = self.catalog.inputs(item, supplied)
+        if not item.get('extension') and item.get('operation') in ('watchdog', 'watchdog_record') and 'url' not in supplied:
+            data['url'] = self.config.watchdog_url
+        return data
+
     def environment(self,extra):
         home=self.data_dir/'home'; home.mkdir(parents=True,exist_ok=True,mode=0o700)
         env={'PATH':'/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin','HOME':str(home),'LANG':'en_US.UTF-8','TMPDIR':str(home),'NO_COLOR':'1',**extra}
@@ -127,21 +139,19 @@ class Service:
             with self.lock:
                 if self.closed: raise RuntimeError('Plugin is shutting down')
                 if sum(j['status']=='running' for j in self.jobs.values())>=4: raise RuntimeError('At most four active executions')
-            item=self.catalog.get(ability); data=self.catalog.inputs(item,input)
-            if not item.get('extension') and item.get('operation') in ('watchdog','watchdog_record') and 'url' not in input:
-                data['url'] = self.config.watchdog_url
+            item=self.catalog.get(ability); data=self.normalize_input(item,input)
             root=self.config.workspace(workspace)
             if item.get('source') and item.get('source')!='watchdog' and not item.get('extension'):
                 self.check_runtime()
             argv,cwd,extra=plan(item,data,root,self.config)
             record.update({'definition_digest':item['digest'],'ability_version':item['definition']['version'],
                 'effects':item['definition']['effects'],'workspace':str(root),'command':argv,'cwd':str(cwd)})
-            record['request_digest']=digest({'ability':item['digest'],'input':data,'workspace':str(root),'argv':argv})
+            record['request_digest']=execution_digest(item,data,root,argv,cwd,extra)
             if self.privileged(item):
                 record['approval']['required']=True
                 if self.approve is None: raise PermissionError('Hermes human approval API unavailable')
                 reason=json.dumps({'ability':ability,'workspace':str(root),'effects':item['definition']['effects'],
-                    'command':argv,'request_digest':record['request_digest']},ensure_ascii=False)
+                    'command':argv,'cwd':str(cwd),'request_digest':record['request_digest']},ensure_ascii=False)
                 # Unique invocation grain prevents session/always grants applying to another request.
                 decision=self.approve('kujo_execute',reason,rule_key='kujo:'+invocation+':'+record['request_digest'],
                                       **({'host_context':host_context} if host_context is not None else {}))

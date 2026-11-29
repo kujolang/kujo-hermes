@@ -8,6 +8,22 @@ from kujo_hermes.config import Config
 from kujo_hermes.service import Service
 
 class ApprovalTests(unittest.TestCase):
+ def test_watchdog_preflight_and_execution_share_operator_defaults(self):
+  with tempfile.TemporaryDirectory() as temp:
+   operator_url='http://127.0.0.1:7890'
+   service=Service(Config(trusted_workspaces=(temp,),profile='full',watchdog_url=operator_url),Path(temp)/'state')
+   self.addCleanup(service.close)
+   gate=ApprovalGate(service)
+   service.approve=gate.consume
+   args={'ability':'kujo.watchdog.telemetry.record','input':{'name':'fixture'},'workspace':temp}
+   directive=gate.pre_tool('kujo_execute',args,session_id='session',task_id='task')
+   self.assertEqual(directive['action'],'approve')
+   gate.response(pattern_key='plugin_rule:'+directive['rule_key'],choice='once')
+   with patch('kujo_hermes.service.watchdog',return_value={'status':200,'body':{'ok':True}}) as transport:
+    result=service.execute(**args,host_context=('session','task'))
+   self.assertTrue(result['ok'],result)
+   self.assertEqual(transport.call_args.args[0]['url'],operator_url)
+
  def test_exact_human_one_time_grant(self):
   with tempfile.TemporaryDirectory() as temp:
    service=Service(Config(trusted_workspaces=(temp,),profile='full'),Path(temp)/'state')

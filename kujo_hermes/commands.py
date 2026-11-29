@@ -66,7 +66,7 @@ def plan(item, data, workspace, config):
     elif op=='muzzle':
         env['MUZZLE_ROOT']=str(root)
         if d.get('approve_network'): raise PermissionError('Network approval must be granted through canonical Muzzle policy, not an agent boolean')
-        args=['run',d['workflow'],*d.get('args',[]),'--json','--policy','enforce','--validate-args']
+        args=['run','--json','--policy','enforce','--validate-args','--',d['workflow'],*d.get('args',[])]
     elif op=='kennel_validate': args=['validate','--project-dir',str(cwd)]
     elif op=='kennel_install': args=['install','--project-dir',str(cwd)]+toggle('allow_mutable_ref','--allow-mutable-ref')
     elif op in ('redact_scan','redact_sanitize'):
