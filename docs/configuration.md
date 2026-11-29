@@ -14,7 +14,7 @@ Settings live only in the active Hermes profile at `plugins.entries.kujo-hermes.
 | denied_abilities | [] | IDs excluded even from Full |
 | secrets | [] | Explicit uppercase secret names fetched from Hermes secret scope and passed to children |
 
-Normal installation needs only the source root, runtime path and workspace list. Optional live provider operations may require `PACKWRITE_API_KEY`, `OPENAI_API_KEY`, or `WDG_API_AUTH_TOKEN` through Hermes's profile secrets. The plugin does not inspect shell environment values, `.env`, auth JSON, keychains or CLI credential stores. Trust the tool sources and repository configuration before allowing execution.
+Normal installation needs only the source root, runtime path and workspace list. Optional live provider operations may require `PACKWRITE_API_KEY`, `OPENAI_API_KEY`, or `WDG_API_AUTH_TOKEN` through Hermes's profile secrets. The plugin does not inspect shell environment values, `.env`, auth JSON, keychains or CLI credential stores. Trust the tool sources and repository configuration before allowing execution. `WDG_API_AUTH_TOKEN` is reserved for the Watchdog transport. Set `watchdog_url` in the Hermes plugin settings if the authenticated listener uses a different literal loopback HTTP origin from `http://127.0.0.1:7700`.
 
 ## Dynamic extension contract
 

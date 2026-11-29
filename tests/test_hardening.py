@@ -107,8 +107,10 @@ class HardeningTests(unittest.TestCase):
             service.check_runtime()
 
     def test_watchdog_ignores_host_proxy_settings(self):
+        requests = []
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
+                requests.append(self.headers.get('Authorization'))
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(b'{"ok":true}')
@@ -122,8 +124,20 @@ class HardeningTests(unittest.TestCase):
         try:
             with patch('urllib.request.getproxies', return_value={'http': 'http://127.0.0.1:1'}), \
                  patch('urllib.request.proxy_bypass', return_value=False):
-                result = watchdog({'url': 'http://127.0.0.1:'+str(server.server_port)})
+                endpoint = 'http://127.0.0.1:'+str(server.server_port)
+                result = watchdog({'url': endpoint})
                 self.assertTrue(result['body']['ok'])
+                config = Config.parse({'profile': 'full', 'watchdog_url': endpoint,
+                                       'trusted_workspaces': [str(self.root)], 'secrets': ['WDG_API_AUTH_TOKEN']})
+                service = Service(config, self.root/'watchdog', get_secret=lambda _: 'fixture')
+                self.addCleanup(service.close)
+                self.assertNotIn('WDG_API_AUTH_TOKEN', service.environment({}))
+                ability = 'kujo.watchdog.service.health'
+                self.assertTrue(service.execute(ability, {}, str(self.root))['ok'])
+                alternate = 'http://[::1]:'+str(server.server_port)
+                denied = service.execute(ability, {'url': alternate}, str(self.root))
+                self.assertIn('operator-configured origin', denied['error']['message'])
+                self.assertEqual(requests, [None, 'Bearer fixture'])
         finally:
             server.shutdown()
             server.server_close()

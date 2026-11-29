@@ -2,6 +2,8 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 import os
+from urllib.parse import urlsplit
+from .network import DEFAULT_WATCHDOG_URL, loopback_url
 
 @dataclass(frozen=True)
 class Config:
@@ -14,6 +16,7 @@ class Config:
     extension_catalogs: tuple = ()
     denied_abilities: tuple = ()
     secrets: tuple = ()
+    watchdog_url: str = DEFAULT_WATCHDOG_URL
 
     @classmethod
     def parse(cls, values):
@@ -32,6 +35,9 @@ class Config:
             if type(v) is not int or not low <= v <= high: raise ValueError('Invalid '+key)
         for key in ('ecosystem_root','kujo_bin'):
             if not isinstance(getattr(result,key),str): raise ValueError(key+' must be a string')
+        if not isinstance(result.watchdog_url, str) or urlsplit(result.watchdog_url).path not in ('', '/'):
+            raise ValueError('watchdog_url must be a literal loopback HTTP origin')
+        loopback_url(result.watchdog_url)
         for p in (*result.trusted_workspaces,*result.extension_catalogs):
             if not Path(p).is_absolute(): raise ValueError('Configuration paths must be absolute')
         if result.ecosystem_root and not Path(result.ecosystem_root).is_absolute(): raise ValueError('ecosystem_root must be absolute')

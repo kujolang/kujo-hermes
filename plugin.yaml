@@ -24,4 +24,5 @@ config_schema:
   max_output_bytes: {type: int, default: 524288}
   extension_catalogs: {type: list, default: [], description: "Operator-reviewed absolute Ability catalog paths"}
   denied_abilities: {type: list, default: []}
-  secrets: {type: list, default: [], description: "Names explicitly passed through Hermes secret scope to canonical processes"}
+  secrets: {type: list, default: [], description: "Names obtained from Hermes secret scope. WDG_API_AUTH_TOKEN is reserved for the Watchdog adapter."}
+  watchdog_url: {type: string, default: "http://127.0.0.1:7700", description: "Operator-owned loopback HTTP origin for authenticated Watchdog requests"}

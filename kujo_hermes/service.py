@@ -110,6 +110,7 @@ class Service:
         env={'PATH':'/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin','HOME':str(home),'LANG':'en_US.UTF-8','TMPDIR':str(home),'NO_COLOR':'1',**extra}
         # Host secret scope only. Never read a credential file or inherit the parent environment.
         for name in self.config.secrets:
+            if name == 'WDG_API_AUTH_TOKEN': continue
             value=self.get_secret(name)
             if value: env[name]=value
         env.pop('KUJO_MODULE_PATH', None)
@@ -127,6 +128,8 @@ class Service:
                 if self.closed: raise RuntimeError('Plugin is shutting down')
                 if sum(j['status']=='running' for j in self.jobs.values())>=4: raise RuntimeError('At most four active executions')
             item=self.catalog.get(ability); data=self.catalog.inputs(item,input)
+            if not item.get('extension') and item.get('operation') in ('watchdog','watchdog_record') and 'url' not in input:
+                data['url'] = self.config.watchdog_url
             root=self.config.workspace(workspace)
             if item.get('source') and item.get('source')!='watchdog' and not item.get('extension'):
                 self.check_runtime()
@@ -171,14 +174,17 @@ class Service:
     def _perform(self,item,data,argv,cwd,extra,cancel,record):
         secrets=[]
         try:
-            env=self.environment(extra); secrets=[env[k] for k in self.config.secrets if k in env]
             # Extension bindings always execute their reviewed argv, even if they
             # carry a copied internal operation name.
             op=None if item.get('extension') else item.get('operation')
             if op=='catalog': result=self.discover(limit=100)
             elif op=='receipts': result=self.receipts(limit=data.get('limit',20))
-            elif op in ('watchdog','watchdog_record'): result=watchdog(data,op=='watchdog_record',env.get('WDG_API_AUTH_TOKEN',''))
+            elif op in ('watchdog','watchdog_record'):
+                token = self.get_secret('WDG_API_AUTH_TOKEN') if 'WDG_API_AUTH_TOKEN' in self.config.secrets else None
+                secrets = [token] if token else []
+                result=watchdog(data,op=='watchdog_record',token or '',credential_url=self.config.watchdog_url)
             else:
+                env=self.environment(extra); secrets=[env[k] for k in self.config.secrets if k in env]
                 outcome=run(argv,cwd,env,self.config.timeout_seconds,self.config.max_output_bytes,cancel)
                 result=dict(outcome)
                 record['result']=result

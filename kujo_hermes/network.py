@@ -6,17 +6,23 @@ import uuid
 import datetime
 import hashlib
 
+DEFAULT_WATCHDOG_URL = 'http://127.0.0.1:7700'
+
 def loopback_url(value):
     p=urlsplit(value)
-    if p.scheme!='http' or p.hostname not in ('127.0.0.1','::1') or p.username or p.password or p.query or p.fragment:
+    if p.scheme!='http' or p.hostname not in ('127.0.0.1','::1') or p.username is not None or p.password is not None or p.query or p.fragment:
         raise ValueError('Use literal loopback HTTP without credentials, query or fragment')
-    return p.scheme+'://'+p.netloc
+    host = '[::1]' if p.hostname == '::1' else p.hostname
+    port = p.port
+    return f'http://{host}' + (f':{port}' if port not in (None, 80) else '')
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): raise ValueError('Redirects forbidden')
 
-def watchdog(data,record=False,token=''):
-    base=loopback_url(data.get('url','http://127.0.0.1:7700')); body=None
+def watchdog(data,record=False,token='',*,credential_url=DEFAULT_WATCHDOG_URL):
+    base=loopback_url(data.get('url', credential_url)); body=None
+    if token and base != loopback_url(credential_url):
+        raise PermissionError('Watchdog destination differs from the operator-configured origin')
     if record:
         rid=str(uuid.uuid4()); now=datetime.datetime.now(datetime.timezone.utc).isoformat()
         body={'schema_version':'watchdog.telemetry.v2','batch_id':'kujo-hermes:'+rid,'sent_at':now,

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bind authenticated Watchdog calls to the operator’s loopback origin and keep its token out of Kujo subprocesses.
+
 - Bind native approvals to the originating Hermes session and task and expire grants five minutes after preflight.
 - Isolate Kujo imports from the invocation workspace and bound local catalog, receipt and artifact reads to regular files.
 - Pin CI actions and verify Hermes source revisions before compatibility tests.
