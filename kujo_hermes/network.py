@@ -70,7 +70,7 @@ def watchdog(data,record=False,token='',*,credential_url=DEFAULT_WATCHDOG_URL):
     if record:
         rid=str(uuid.uuid4()); now=datetime.datetime.now(datetime.timezone.utc).isoformat()
         body={'schema_version':'watchdog.telemetry.v2','batch_id':'kujo-hermes:'+rid,'sent_at':now,
-            'producer':{'name':'kujo-hermes','version':'0.1.0','adapter_id':'kujo.hermes.native','adapter_version':'0.1.0','original_schema':'kujo.ability/v1'},
+            'producer':{'name':'kujo-hermes','version':'0.1.1','adapter_id':'kujo.hermes.native','adapter_version':'0.1.1','original_schema':'kujo.ability/v1'},
             'records':[{'record_id':rid,'record_type':'event','trace_id':hashlib.sha256(data.get('run_id',rid).encode()).hexdigest()[:32],
             'observed_at':now,'kind':'internal','name':data['name'],'status':data.get('status','ok'),
             'source':{'application.name':'kujo-hermes','harness.name':'hermes'},'references':[], 'attributes':{},'content':[],

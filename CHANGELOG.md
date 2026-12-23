@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 - 2026-12-23
+
+- Pin the official Kujo 1.11.0 runtime for host CI.
 
 - Share operator defaults between approval and execution, bind approvals to the planned working directory and adapter environment, and pass Muzzle workflow arguments as literal data.
 

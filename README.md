@@ -1,6 +1,6 @@
 # Kujo Hermes
 
-[![Version](https://img.shields.io/badge/version-0.1.0-black)](https://github.com/kujolang/kujo-hermes)
+[![Version](https://img.shields.io/badge/version-0.1.1-black)](https://github.com/kujolang/kujo-hermes)
 [![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![built with Kujo](https://img.shields.io/badge/built%20with-Kujo-white.svg)](https://github.com/kujolang/kujo)
 
@@ -20,7 +20,7 @@ Requirements:
 
 - Hermes **0.22.7+** and its supported Python runtime (3.14 for this release).
 - macOS or Linux, with Git installed.
-- An official Kujo runtime **>=1.6,<2**, installed separately. Tests used official 1.8.0, with partial checks on a 1.9.0 development build.
+- An official Kujo runtime **>=1.6,<2**, installed separately. Host CI pins the official Kujo 1.11.0 Linux runtime.
 
 Some tools need additional dependencies. Hermes installs `jsonschema>=4.23,<5` when it installs the plugin.
 
